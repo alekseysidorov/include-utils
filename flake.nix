@@ -99,6 +99,9 @@
                   runtimeInputs = [
                     rustToolchains.stable
                     pkgs.cargo-semver-checks
+                    # Building rustdoc for the crate links dependency build
+                    # scripts, which needs a C compiler in PATH.
+                    pkgs.stdenv.cc
                   ];
                   text = ''
                     def main [...args: string] {
@@ -109,7 +112,11 @@
 
                 check-cargo-publish = pkgs.writeNushellApplication {
                   name = "check-cargo-publish";
-                  runtimeInputs = [ rustToolchains.stable ];
+                  runtimeInputs = [
+                    rustToolchains.stable
+                    # cargo publish --dry-run verifies the package by building it.
+                    pkgs.stdenv.cc
+                  ];
                   text = ''
                     def main [...args: string] {
                       ^cargo publish --workspace --dry-run --allow-dirty ...$args
