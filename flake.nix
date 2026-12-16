@@ -57,6 +57,7 @@
               # Keep the minimum compiler explicit while following the current stable channel.
               rustVersions = {
                 msrv = "1.92.0";
+                semver = "1.93.0";
                 stable = "1.96.0";
               };
 
@@ -70,6 +71,7 @@
                   ];
                 };
                 msrv = pkgs.rust-bin.stable.${rustVersions.msrv}.default;
+                semver = pkgs.rust-bin.stable.${rustVersions.semver}.default;
                 nightly = pkgs.rust-bin.selectLatestNightlyWith (toolchain: toolchain.rustfmt);
               };
 
@@ -97,7 +99,10 @@
                 check-cargo-semver = pkgs.writeNushellApplication {
                   name = "check-cargo-semver";
                   runtimeInputs = [
-                    rustToolchains.stable
+                    # cargo-semver-checks 0.51 requires rustc >= 1.93; stay on the
+                    # oldest toolchain that satisfies it so its rustdoc format
+                    # stays within what the checker understands.
+                    rustToolchains.semver
                     pkgs.cargo-semver-checks
                     # Building rustdoc for the crate links dependency build
                     # scripts, which needs a C compiler in PATH.
@@ -105,6 +110,8 @@
                   ];
                   text = ''
                     def main [...args: string] {
+                      # Remove rustdoc artifacts from previous toolchain/check runs.
+                      ^cargo clean
                       ^cargo semver-checks --workspace ...$args
                     }
                   '';
