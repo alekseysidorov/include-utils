@@ -30,11 +30,6 @@
     inputs.flake-parts.lib.mkFlake
       {
         inherit inputs;
-        # The hook module currently resolves pkgs from these two provider values.
-        specialArgs.localInputs = {
-          inherit (inputs) nixpkgs;
-          self = inputs.nix-devtools;
-        };
       }
       (
         { ... }:
@@ -58,21 +53,24 @@
               rustVersions = {
                 msrv = "1.92.0";
                 semver = "1.93.0";
-                stable = "1.96.0";
+                stable = "1.100.1";
               };
 
-              # Checks use MSRV; development follows stable, and nightly supplies only rustfmt.
+              # Checks use MSRV; development follows stable, and nightly covers docs.rs plus formatting.
               rustToolchains = {
                 stable = pkgs.rust-bin.stable.${rustVersions.stable}.default.override {
                   extensions = [
                     "clippy"
+                    "llvm-tools-preview"
                     "rust-src"
                     "rustfmt"
                   ];
                 };
                 msrv = pkgs.rust-bin.stable.${rustVersions.msrv}.default;
                 semver = pkgs.rust-bin.stable.${rustVersions.semver}.default;
-                nightly = pkgs.rust-bin.selectLatestNightlyWith (toolchain: toolchain.rustfmt);
+                nightly = (pkgs.rust-bin.selectLatestNightlyWith (toolchain: toolchain.default)).override {
+                  extensions = [ "rustfmt" ];
+                };
               };
 
               # Respect .gitignore while retaining all project files needed by Cargo.
@@ -83,19 +81,26 @@
                 inherit pkgs src;
                 toolchain = rustToolchains.msrv;
               };
+
+              # Keep the docs.rs-specific rustdoc configuration testable locally.
+              rustDevNightly = pkgs.mkRustDevHelpers {
+                inherit pkgs src;
+                toolchain = rustToolchains.nightly;
+              };
             in
             {
               packages = {
-                # Cargo package itself.
+                # Reuse the shared dependency artifacts and vendored sources when building the crate.
                 default = rustDev.craneLib.buildPackage {
-                  pname = "include-utils";
-                  version = "0.2.7";
                   inherit src;
+
                   strictDeps = true;
                   cargoVendorDir = rustDev.craneLib.vendorCargoDeps { inherit src; };
                   cargoArtifacts = rustDev.cargoArtifacts;
                 };
 
+                # Keep registry-backed release checks runnable on demand, outside the default flake checks.
+                # Use the actual Cargo executable and preserve flags supplied to the wrapper.
                 check-cargo-semver = pkgs.writeNushellApplication {
                   name = "check-cargo-semver";
                   runtimeInputs = [
@@ -116,7 +121,7 @@
                     }
                   '';
                 };
-
+                # Validate packageability without releasing; --allow-dirty supports local iteration.
                 check-cargo-publish = pkgs.writeNushellApplication {
                   name = "check-cargo-publish";
                   runtimeInputs = [
@@ -133,10 +138,24 @@
               };
 
               checks = {
+                # Keep the default-feature and all-feature test surfaces independently visible in CI.
                 test = rustDev.checks.nextest "--workspace --all-targets --no-default-features";
                 test-all-features = rustDev.checks.nextest "--workspace --all-targets --all-features";
+
                 clippy = rustDev.checks.clippy "--workspace --all-targets --all-features -- -D warnings";
                 doc = rustDev.checks.doc "--workspace --all-features --no-deps";
+                docs-rs = rustDevNightly.craneLib.cargoDoc {
+                  inherit (rustDevNightly) cargoArtifacts;
+
+                  inherit src;
+                  cargoVendorDir = rustDevNightly.craneLib.vendorCargoDeps { inherit src; };
+                  cargoDocExtraArgs = "--package include-utils --lib --all-features --offline --no-deps -Zrustdoc-scrape-examples";
+                  env = {
+                    DOCS_RS = "1";
+                    # -Zrustdoc-map is a docs.rs runner flag and is rejected by current nightly rustdoc.
+                    RUSTDOCFLAGS = "--cfg docsrs -Zunstable-options";
+                  };
+                };
                 doctest = rustDev.checks.test "--doc --workspace --all-features";
                 audit = rustDev.checks.audit "";
               };
@@ -145,6 +164,7 @@
                 packages = [
                   rustToolchains.stable
                   pkgs.cargo-audit
+                  pkgs.cargo-llvm-cov
                   pkgs.cargo-nextest
                 ];
               };
@@ -159,6 +179,7 @@
                   };
                   rustfmt = {
                     enable = true;
+                    # Nightly is used only for rustfmt's unstable formatting options.
                     package = rustToolchains.nightly;
                   };
                   beautysh.enable = true;
@@ -167,12 +188,14 @@
                 };
               };
 
-              # Install explicitly with `nix run .#install-git-hooks`.
+              # Install explicitly with nix run .#install-git-hooks.
               gitHooks = {
+                # Reject format drift rather than rewriting the checkout during a commit.
                 pre-commit = pkgs.writeNushellScript "pre-commit" ''
                   print "⚡️ Running pre-commit checks..."
                   nix fmt -- --fail-on-change
                 '';
+                # Run validation before pushing; the publish check below is deliberately a dry-run.
                 pre-push = pkgs.writeNushellScript "pre-push" ''
                   print "⚡️ Running flake checks..."
                   nix flake check -L
