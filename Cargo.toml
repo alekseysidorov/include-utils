@@ -19,16 +19,12 @@ rust-version = "1.92"
 name = "include-utils"
 
 [workspace.dependencies]
-include-utils = { path = "crates/include-utils", version = "0.2.7", default-features = false }
-include-utils-macro = { path = "crates/include-utils-macro", version = "0.2.7" }
-
 cargo_metadata = "0.23.1"
 itertools = "0.15.0"
-pretty_assertions = "1.4.1"
-quote = "1.0.47"
-syn = "3.0.6"
 manyhow = "0.14.0"
 proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = "3.0.6"
 
 [workspace.lints.rust]
 missing_docs = "warn"

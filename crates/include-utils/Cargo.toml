@@ -11,14 +11,14 @@ keywords = ["no_std", "documentation", "rustdoc"]
 license.workspace = true
 rust-version.workspace = true
 
-[dependencies]
-include-utils-macro.workspace = true
-
 [features]
 default = []
 # Enable looking up to the workspace root directory for the included files in addition to the
 # `CARGO_MANIFEST_PATH`.
 workspace = ["include-utils-macro/workspace"]
+
+[dependencies]
+include-utils-macro = { path = "../include-utils-macro", version = "0.2.7" }
 
 [lints]
 workspace = true
