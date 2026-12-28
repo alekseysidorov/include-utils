@@ -52,7 +52,7 @@
               # Keep the minimum compiler explicit while following the current stable channel.
               rustVersions = {
                 msrv = "1.92.0";
-                semver = "1.93.0";
+                semver = "1.97.0";
                 stable = "1.100.1";
               };
 
@@ -104,9 +104,11 @@
                 check-cargo-semver = pkgs.writeNushellApplication {
                   name = "check-cargo-semver";
                   runtimeInputs = [
-                    # cargo-semver-checks 0.51 requires rustc >= 1.93; stay on the
-                    # oldest toolchain that satisfies it so its rustdoc format
-                    # stays within what the checker understands.
+                    # cargo-semver-checks 0.51 requires rustc >= 1.93 and
+                    # cargo-platform 0.3.5 (via cargo_metadata) requires
+                    # rustc >= 1.97; stay on the oldest toolchain that satisfies
+                    # both so its rustdoc format stays within what the checker
+                    # understands.
                     rustToolchains.semver
                     pkgs.cargo-semver-checks
                     # Building rustdoc for the crate links dependency build
